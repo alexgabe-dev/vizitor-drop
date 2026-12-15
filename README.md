@@ -1,4 +1,4 @@
-# vizitor drop
+# vizitor-drop
 
 Kis asztali kapszula a képernyő alján. Ráhúzod a fájlokat, és felmennek a
 [vizitor tárhely](https://tarhely.vizitor.hu) Saját meghajtójára, „Új” jelöléssel.
