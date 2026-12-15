@@ -59,6 +59,8 @@ struct Metadata {
     authorization_endpoint: String,
     token_endpoint: String,
     registration_endpoint: String,
+    #[serde(default)]
+    scopes_supported: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -66,6 +68,8 @@ struct TokenResponse {
     access_token: String,
     refresh_token: String,
     expires_in: Option<u64>,
+    #[serde(default)]
+    scope: Option<String>,
 }
 
 pub struct Auth {
@@ -141,6 +145,12 @@ impl Auth {
             return Err(AuthError::SignedOut);
         }
         let tokens: TokenResponse = response.json().await.map_err(|_| AuthError::Network)?;
+        // A connection made with an older tárhely may carry a wider permission: drop it.
+        if tokens.scope.as_deref().is_some_and(|scope| scope != SCOPE) {
+            *guard = None;
+            store::clear(&self.data_dir);
+            return Err(AuthError::SignedOut);
+        }
         session.stored.refresh_token = tokens.refresh_token;
         session.access = Some((
             tokens.access_token.clone(),
@@ -167,6 +177,13 @@ impl Auth {
             .json()
             .await
             .map_err(net)?;
+
+        // An older tárhely does not know the upload-only permission and would hand out a wider one.
+        if !metadata.scopes_supported.iter().any(|scope| scope == SCOPE) {
+            return Err(AuthError::Other(
+                "A tárhely szervere még nem frissült".into(),
+            ));
+        }
 
         let listener = TcpListener::bind(("127.0.0.1", 0))
             .await
@@ -235,6 +252,11 @@ impl Auth {
             return Err(AuthError::Other("A bejelentkezés nem sikerült".into()));
         }
         let tokens: TokenResponse = response.json().await.map_err(net)?;
+        if tokens.scope.as_deref() != Some(SCOPE) {
+            return Err(AuthError::Other(
+                "A tárhely szervere még nem frissült".into(),
+            ));
+        }
         let stored = Stored {
             api: self.api.clone(),
             client_id: registered.client_id,

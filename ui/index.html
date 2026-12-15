@@ -7,60 +7,66 @@
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
 </head>
-<body class="pos-right">
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-    <defs>
-      <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 18.5V6.2M6.6 11.4 12 6l5.4 5.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 21h12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" opacity=".45"/></symbol>
-      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="10" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.6 10.5V8a3.4 3.4 0 0 1 6.8 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
-    </defs>
+<body>
+  <svg class="defs" aria-hidden="true">
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 18.5V6.2M6.6 11.4 12 6l5.4 5.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="10" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.6 10.5V8a3.4 3.4 0 0 1 6.8 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 4h6l-1 5 3 3v1.5H7V12l3-3-1-5Z M12 13.5V20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="i-min" viewBox="0 0 24 24"><path d="M6.5 12h11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6.5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="17.5" cy="12" r="1.5" fill="currentColor"/></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24"><path d="M14 5h5v5M19 5l-8 8M17 14v4a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 5 18V8.5A1.5 1.5 0 0 1 6.5 7H10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   </svg>
 
-  <main id="capsule" data-state="locked" aria-live="polite">
-    <div class="sheen"></div>
+  <header class="bar" data-tauri-drag-region>
+    <div class="brand" data-tauri-drag-region><i></i>vizitor drop</div>
+    <div class="tools">
+      <button class="icon" id="pin" type="button" title="Mindig felül" aria-pressed="false"><svg><use href="#i-pin"/></svg></button>
+      <button class="icon win" id="min" type="button" title="Kis méret"><svg><use href="#i-min"/></svg></button>
+      <button class="icon win close" id="close" type="button" title="Bezárás"><svg><use href="#i-x"/></svg></button>
+    </div>
+  </header>
 
-    <!-- Collapsed: a single glyph -->
-    <section class="layer orb" data-for="idle locked busy">
-      <svg class="glyph g-up"><use href="#i-up"/></svg>
-      <svg class="glyph g-lock"><use href="#i-lock"/></svg>
-      <svg class="spinner" viewBox="0 0 40 40"><circle cx="20" cy="20" r="17"/></svg>
-    </section>
-
-    <!-- Dragging files over it -->
-    <section class="layer row drag" data-for="drag">
-      <div class="disc"><svg class="glyph bob"><use href="#i-up"/></svg></div>
-      <span class="title">Engedd el</span>
-      <span class="aside mono" id="drag-count"></span>
-    </section>
-
-    <section class="layer row drag-locked" data-for="drag-locked">
-      <div class="disc muted"><svg class="glyph"><use href="#i-lock"/></svg></div>
-      <span class="title">Előbb jelentkezz be</span>
-    </section>
-
-    <!-- Uploading -->
-    <section class="layer row up" data-for="up done">
-      <div class="lead">
-        <div class="stack" id="stack"></div>
-        <div class="disc check"><svg viewBox="0 0 24 24"><path d="M6.5 12.4 10.3 16l7.2-8" /></svg></div>
+  <main>
+    <section id="zone" class="zone" data-state="locked" tabindex="0" role="button" aria-label="Fájlok feltöltése">
+      <div class="face idle">
+        <div class="disc"><svg class="arrow"><use href="#i-up"/></svg></div>
+        <p class="title">Húzd ide a fájlokat</p>
+        <p class="sub">vagy kattints a tallózáshoz</p>
       </div>
-      <div class="meta">
-        <span class="name mono" id="name"></span>
-        <span class="title done-title">Feltöltve</span>
-        <div class="bar"><i id="bar"></i></div>
+      <div class="face drag">
+        <div class="disc"><svg class="arrow bob"><use href="#i-up"/></svg></div>
+        <p class="title">Engedd el</p>
+        <p class="sub mono" id="drag-count"></p>
       </div>
-      <span class="aside mono" id="count"></span>
+      <div class="face locked">
+        <div class="disc muted"><svg><use href="#i-lock"/></svg></div>
+        <p class="title">Jelentkezz be</p>
+        <p class="sub">A böngészőben hagyod jóvá.</p>
+        <button class="pill" id="login" type="button">Bejelentkezés</button>
+        <p class="err" id="login-error"></p>
+      </div>
+      <div class="face busy">
+        <svg class="spinner" viewBox="0 0 40 40"><circle cx="20" cy="20" r="17"/></svg>
+        <p class="title">Várakozás a böngészőre</p>
+        <p class="sub">Hagyd jóvá a megnyílt oldalon.</p>
+      </div>
     </section>
 
-    <!-- Something failed -->
-    <section class="layer row error" data-for="error">
-      <div class="disc bad"><svg viewBox="0 0 24 24"><path d="M12 7.5v5.6" /><circle cx="12" cy="16.6" r="1.1" /></svg></div>
-      <div class="meta">
-        <span class="title" id="err-title"></span>
-        <span class="sub" id="err-sub"></span>
+    <section class="list" id="list" hidden>
+      <div class="list-head">
+        <span class="eyebrow">Feltöltések</span>
+        <span class="mono count" id="summary"></span>
+        <button class="link" id="retry" type="button" hidden>Újra</button>
+        <button class="link" id="clear" type="button">Törlés</button>
       </div>
-      <button class="pill" id="retry" type="button">Újra</button>
-      <button class="x" id="dismiss" type="button" aria-label="Bezárás"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg></button>
+      <ul id="rows"></ul>
     </section>
   </main>
+
+  <footer class="foot">
+    <button class="link open" id="open" type="button">Tárhely megnyitása<svg><use href="#i-out"/></svg></button>
+    <button class="icon" id="more" type="button" title="Továbbiak"><svg><use href="#i-more"/></svg></button>
+  </footer>
 </body>
 </html>

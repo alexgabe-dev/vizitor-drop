@@ -1,6 +1,6 @@
 [package]
 name = "vizitor-drop"
-version = "1.0.0"
+version = "1.0.1"
 description = "vizitor tárhely asztali feltöltő"
 edition = "2021"
 rust-version = "1.80"
@@ -14,7 +14,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon", "macos-private-api", "image-png"] }
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-autostart = "2"
 tauri-plugin-dialog = "2"
