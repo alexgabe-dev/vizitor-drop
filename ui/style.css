@@ -1,0 +1,191 @@
+/* vizitor feltöltő: the same graphite, #ff5c35 and Vizitor Sans as tarhely.vizitor.hu. */
+@font-face { font-family: 'Vizitor Sans'; src: url('fonts/vizitor-regular.woff2') format('woff2'); font-weight: 400; }
+@font-face { font-family: 'Vizitor Sans'; src: url('fonts/vizitor-semibold.woff2') format('woff2'); font-weight: 600; }
+
+:root {
+  --orange: #ff5c35;
+  --ink: #f1f1ec;
+  --soft: #c9d0d4;
+  --muted: #92969b;
+  --line: #ffffff17;
+  --red: #ff5f57;
+  --orb: 56px;
+  --gap: 22px;
+}
+
+* { box-sizing: border-box; margin: 0; }
+html, body { width: 100%; height: 100%; background: transparent; overflow: hidden; }
+body {
+  font: 400 14px/1.2 'Vizitor Sans', -apple-system, 'Segoe UI', sans-serif;
+  font-feature-settings: 'cv11', 'ss01';
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 500; letter-spacing: -.01em; }
+
+/* ---- The capsule ------------------------------------------------------------ */
+#capsule {
+  position: absolute;
+  bottom: var(--gap);
+  width: var(--orb);
+  height: var(--orb);
+  border-radius: 999px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #1b2027 0%, #12161b 100%);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    inset 0 1px 0 #ffffff14,
+    0 1px 2px #0000008c,
+    0 10px 26px -10px #000000d9;
+  transition: box-shadow .35s ease, background .35s ease;
+  will-change: width, transform;
+  contain: layout paint;
+}
+body.pos-right #capsule { right: var(--gap); }
+body.pos-left #capsule { left: var(--gap); }
+body.pos-center #capsule { left: 50%; translate: -50% 0; }
+
+/* A soft highlight that drifts across while files go up. */
+.sheen {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: linear-gradient(100deg, transparent 30%, #ffffff0d 50%, transparent 70%);
+  background-size: 220% 100%;
+}
+#capsule[data-state='up'] .sheen { opacity: 1; animation: sheen 2.4s linear infinite; }
+@keyframes sheen { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+
+#capsule.hover { box-shadow: inset 0 0 0 1px #ffffff24, inset 0 1px 0 #ffffff1a, 0 1px 2px #0000008c, 0 14px 30px -10px #000000e6; }
+#capsule[data-state='drag'] {
+  box-shadow: inset 0 0 0 1px #ff5c3573, inset 0 1px 0 #ffffff14, 0 0 0 5px #ff5c3517, 0 14px 34px -10px #000000e6;
+}
+#capsule[data-state='error'] { box-shadow: inset 0 0 0 1px #ff5f5747, inset 0 1px 0 #ffffff14, 0 10px 26px -10px #000000d9; }
+
+/* ---- Layers: one per state, cross-fading with a touch of blur ---------------- */
+.layer {
+  position: absolute; inset: 0;
+  display: flex; align-items: center;
+  opacity: 0; filter: blur(6px); transform: scale(.94);
+  pointer-events: none;
+  transition: opacity .22s ease, filter .3s ease, transform .45s cubic-bezier(.2, .9, .25, 1);
+}
+.layer.on { opacity: 1; filter: none; transform: none; pointer-events: auto; transition-delay: .07s; }
+
+.orb { justify-content: center; }
+.glyph { width: 22px; height: 22px; color: var(--soft); transition: color .2s ease, transform .35s cubic-bezier(.3, 1.6, .5, 1), opacity .2s ease; }
+.orb .glyph, .orb .spinner { position: absolute; }
+.orb .g-lock { opacity: 0; color: var(--muted); width: 20px; height: 20px; }
+#capsule[data-state='locked'] .orb .g-up, #capsule[data-state='busy'] .orb .g-up { opacity: 0; transform: translateY(6px) scale(.8); }
+#capsule[data-state='locked'] .orb .g-lock { opacity: 1; }
+#capsule.hover .orb .g-up { color: var(--orange); transform: translateY(-2px); }
+#capsule.hover .orb .g-lock { color: var(--soft); }
+
+.spinner { width: 40px; height: 40px; opacity: 0; transition: opacity .2s ease; }
+.spinner circle { fill: none; stroke: var(--orange); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 26 120; transform-origin: center; }
+#capsule[data-state='busy'] .spinner { opacity: 1; }
+#capsule[data-state='busy'] .spinner circle { animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---- Expanded rows ---------------------------------------------------------- */
+.row { padding: 0 10px 0 8px; gap: 12px; }
+.title { font-weight: 600; font-size: 14px; letter-spacing: -.01em; white-space: nowrap; }
+.aside { margin-left: auto; padding-right: 8px; font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.disc {
+  flex: none; width: 40px; height: 40px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--orange);
+  box-shadow: inset 0 1px 0 #ffffff47, 0 6px 18px -6px #ff5c35b3;
+}
+.disc .glyph { color: #1c1612; width: 20px; height: 20px; }
+.disc.muted { background: #ffffff12; box-shadow: inset 0 0 0 1px var(--line); }
+.disc.muted .glyph { color: var(--soft); }
+
+/* The arrow bobs and the disc breathes while files hover above it. */
+.drag.on .disc { animation: breathe 1.6s ease-in-out infinite; }
+.drag.on .bob { animation: bob 1s cubic-bezier(.45, 0, .55, 1) infinite; }
+@keyframes bob { 50% { transform: translateY(-3px); } }
+@keyframes breathe { 0%, 100% { box-shadow: inset 0 1px 0 #ffffff47, 0 0 0 0 #ff5c3559; } 60% { box-shadow: inset 0 1px 0 #ffffff47, 0 0 0 9px #ff5c3500; } }
+
+/* ---- Uploading -------------------------------------------------------------- */
+.lead { position: relative; flex: none; width: 40px; height: 40px; }
+.stack { position: absolute; inset: 0; }
+.file {
+  position: absolute; left: 9px; top: 3px; width: 23px; height: 29px;
+  transform-origin: 50% 90%;
+  transition: transform .5s cubic-bezier(.2, .9, .25, 1), opacity .25s ease;
+}
+.file svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.file .sheet { fill: #222831; stroke: #ffffff33; stroke-width: 1.1; }
+.file .fold { fill: none; stroke: #ffffff33; stroke-width: 1.1; }
+.file b {
+  position: absolute; left: -3px; bottom: 4px; max-width: 30px; overflow: hidden;
+  padding: 1px 3px; border-radius: 3px;
+  font: 700 7px/1.25 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .04em;
+  color: #0c0e11; background: #9aa4aa; white-space: nowrap; text-transform: uppercase;
+}
+.file.k-img b { background: #ff9b7f; }
+.file.k-vid b { background: #f5c26b; }
+.file.k-doc b { background: #8fb8ff; }
+.file.k-zip b { background: #b9a3ff; }
+.file:nth-last-child(2) { transform: translate(-5px, 1px) rotate(-9deg); }
+.file:nth-last-child(3) { transform: translate(5px, 1px) rotate(9deg); }
+
+.check { position: absolute; inset: 0; transform: scale(.3); opacity: 0; transition: transform .55s cubic-bezier(.3, 1.7, .5, 1), opacity .2s ease; }
+.check svg { width: 22px; height: 22px; }
+.check path { fill: none; stroke: #1c1612; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 20; stroke-dashoffset: 20; transition: stroke-dashoffset .4s ease .18s; }
+#capsule[data-state='done'] .check { transform: none; opacity: 1; }
+#capsule[data-state='done'] .check path { stroke-dashoffset: 0; }
+#capsule[data-state='done'] .stack .file { opacity: 0; transform: translateY(-14px) scale(.7); }
+
+.meta { min-width: 0; flex: 1; display: grid; gap: 7px; }
+.meta > * { grid-area: 1 / 1; }
+.meta .bar { grid-area: 2 / 1; }
+.name { font-size: 12px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .2s ease, transform .3s ease; }
+.done-title { opacity: 0; transform: translateY(6px); transition: opacity .25s ease .1s, transform .45s cubic-bezier(.2, .9, .25, 1) .1s; }
+#capsule[data-state='done'] .name { opacity: 0; transform: translateY(-6px); }
+#capsule[data-state='done'] .done-title { opacity: 1; transform: none; }
+
+.bar { height: 3px; border-radius: 3px; background: #ffffff14; overflow: hidden; transition: opacity .3s ease, height .35s ease; }
+.bar i { display: block; height: 100%; width: 100%; border-radius: inherit; background: var(--orange); transform-origin: left; transform: scaleX(0); transition: transform .45s cubic-bezier(.2, .9, .25, 1); }
+#capsule[data-state='done'] .bar { opacity: 0; height: 0; }
+.meta { transition: gap .35s ease; }
+#capsule[data-state='done'] .meta { gap: 0; }
+#capsule[data-state='done'] .aside { color: var(--soft); }
+
+/* ---- Error ------------------------------------------------------------------ */
+.disc.bad { background: #ff5f571f; box-shadow: inset 0 0 0 1px #ff5f5740; }
+.disc.bad svg { width: 22px; height: 22px; }
+.disc.bad path { fill: none; stroke: var(--red); stroke-width: 2.2; stroke-linecap: round; }
+.disc.bad circle { fill: var(--red); }
+.error .meta { gap: 3px; }
+.error .meta > * { grid-area: auto; }
+.pill {
+  flex: none; height: 28px; padding: 0 12px; border-radius: 999px; border: 0;
+  font: 600 12px 'Vizitor Sans', sans-serif; color: #1c1612; background: var(--orange);
+  box-shadow: inset 0 1px 0 #ffffff38;
+  transition: transform .2s ease, background .2s ease;
+}
+.pill:hover { background: #ff744f; }
+.pill:active { transform: scale(.94); }
+.x { flex: none; width: 26px; height: 26px; border: 0; border-radius: 50%; background: transparent; display: grid; place-items: center; transition: background .2s ease; }
+.x:hover { background: #ffffff12; }
+.x svg { width: 14px; height: 14px; }
+.x path { stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
+#capsule.shake { animation: shake .5s cubic-bezier(.36, .07, .19, .97); }
+@keyframes shake { 15%, 55% { transform: translateX(-5px); } 35%, 75% { transform: translateX(5px); } 90% { transform: translateX(-2px); } }
+
+button:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+
+/* Files flying in from where they were dropped. */
+.ghost { position: fixed; width: 23px; height: 29px; pointer-events: none; z-index: 9; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; transition-delay: 0s !important; }
+}
+
+/* Only the front sheet wears its label. */
+.stack .file:not(:last-child) b { opacity: 0; }

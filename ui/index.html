@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>vizitor feltöltő</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body class="pos-right">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 18.5V6.2M6.6 11.4 12 6l5.4 5.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 21h12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" opacity=".45"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="10" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.6 10.5V8a3.4 3.4 0 0 1 6.8 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    </defs>
+  </svg>
+
+  <main id="capsule" data-state="locked" aria-live="polite">
+    <div class="sheen"></div>
+
+    <!-- Collapsed: a single glyph -->
+    <section class="layer orb" data-for="idle locked busy">
+      <svg class="glyph g-up"><use href="#i-up"/></svg>
+      <svg class="glyph g-lock"><use href="#i-lock"/></svg>
+      <svg class="spinner" viewBox="0 0 40 40"><circle cx="20" cy="20" r="17"/></svg>
+    </section>
+
+    <!-- Dragging files over it -->
+    <section class="layer row drag" data-for="drag">
+      <div class="disc"><svg class="glyph bob"><use href="#i-up"/></svg></div>
+      <span class="title">Engedd el</span>
+      <span class="aside mono" id="drag-count"></span>
+    </section>
+
+    <section class="layer row drag-locked" data-for="drag-locked">
+      <div class="disc muted"><svg class="glyph"><use href="#i-lock"/></svg></div>
+      <span class="title">Előbb jelentkezz be</span>
+    </section>
+
+    <!-- Uploading -->
+    <section class="layer row up" data-for="up done">
+      <div class="lead">
+        <div class="stack" id="stack"></div>
+        <div class="disc check"><svg viewBox="0 0 24 24"><path d="M6.5 12.4 10.3 16l7.2-8" /></svg></div>
+      </div>
+      <div class="meta">
+        <span class="name mono" id="name"></span>
+        <span class="title done-title">Feltöltve</span>
+        <div class="bar"><i id="bar"></i></div>
+      </div>
+      <span class="aside mono" id="count"></span>
+    </section>
+
+    <!-- Something failed -->
+    <section class="layer row error" data-for="error">
+      <div class="disc bad"><svg viewBox="0 0 24 24"><path d="M12 7.5v5.6" /><circle cx="12" cy="16.6" r="1.1" /></svg></div>
+      <div class="meta">
+        <span class="title" id="err-title"></span>
+        <span class="sub" id="err-sub"></span>
+      </div>
+      <button class="pill" id="retry" type="button">Újra</button>
+      <button class="x" id="dismiss" type="button" aria-label="Bezárás"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg></button>
+    </section>
+  </main>
+</body>
+</html>
