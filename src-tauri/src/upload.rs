@@ -15,6 +15,8 @@ use crate::auth::{Auth, AuthError};
 
 const MAX_ATTEMPTS: u32 = 6;
 const PROGRESS_EVERY: Duration = Duration::from_millis(80);
+/// Finished rows kept in the list.
+const KEEP_FINISHED: usize = 40;
 
 #[derive(Clone)]
 pub struct Job {
@@ -23,37 +25,48 @@ pub struct Job {
     size: u64,
 }
 
-#[derive(Clone, Serialize)]
-pub struct Failure {
-    pub name: String,
-    pub reason: String,
+#[derive(Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum State {
+    Queued,
+    Uploading,
+    Done,
+    Failed,
 }
 
-/// What the badge shows; sent as the `progress` event.
+/// One row of the window's list.
+#[derive(Clone, Serialize)]
+pub struct Item {
+    pub id: u64,
+    pub name: String,
+    pub size: u64,
+    pub state: State,
+    pub sent: u64,
+    pub reason: Option<String>,
+}
+
+/// What the window shows; sent as the `progress` event.
 #[derive(Clone, Serialize, Default)]
 pub struct Snapshot {
     pub busy: bool,
-    pub total: usize,
-    pub done: usize,
-    pub failed: usize,
-    pub current: Option<String>,
-    /// The file going up now and the next two (the sheets on the badge).
-    pub stack: Vec<String>,
-    pub sent: u64,
-    pub size: u64,
-    pub errors: Vec<Failure>,
+    /// Newest first.
+    pub items: Vec<Item>,
 }
 
 #[derive(Default)]
 struct Inner {
-    queue: VecDeque<Job>,
-    failed: Vec<(Job, String)>,
+    next_id: u64,
+    queue: VecDeque<(u64, Job)>,
+    /// Kept for "Újra".
+    failed_jobs: Vec<(u64, Job)>,
+    items: Vec<Item>,
     running: bool,
-    total: usize,
-    done: usize,
-    size: u64,
-    sent_done: u64,
-    current: Option<(String, u64)>,
+}
+
+impl Inner {
+    fn item(&mut self, id: u64) -> Option<&mut Item> {
+        self.items.iter_mut().find(|item| item.id == id)
+    }
 }
 
 pub struct Uploader {
@@ -85,7 +98,10 @@ impl Uploader {
 
     pub fn snapshot(&self) -> Snapshot {
         let inner = self.inner.lock().unwrap();
-        snapshot_of(&inner)
+        Snapshot {
+            busy: inner.running,
+            items: inner.items.iter().rev().cloned().collect(),
+        }
     }
 
     /// Queue dropped or picked paths. Folders are walked; hidden files and links are skipped.
@@ -99,113 +115,121 @@ impl Uploader {
         }
         {
             let mut inner = self.inner.lock().unwrap();
-            if !inner.running {
-                // A new batch: the counters start over, earlier failures are forgotten.
-                *inner = Inner::default();
+            for job in jobs {
+                inner.next_id += 1;
+                let id = inner.next_id;
+                inner.items.push(Item {
+                    id,
+                    name: job.name.clone(),
+                    size: job.size,
+                    state: State::Queued,
+                    sent: 0,
+                    reason: None,
+                });
+                inner.queue.push_back((id, job));
             }
-            inner.total += jobs.len();
-            inner.size += jobs.iter().map(|job| job.size).sum::<u64>();
-            inner.queue.extend(jobs);
+            trim(&mut inner);
         }
         self.start();
     }
 
     /// Put the failed files back in the queue.
     pub fn retry(self: &Arc<Self>) {
-        let jobs: Vec<Job> = {
-            let mut inner = self.inner.lock().unwrap();
-            std::mem::take(&mut inner.failed)
-                .into_iter()
-                .map(|(job, _)| job)
-                .collect()
-        };
-        if jobs.is_empty() {
-            return;
-        }
         {
             let mut inner = self.inner.lock().unwrap();
-            if !inner.running {
-                *inner = Inner::default();
+            let jobs = std::mem::take(&mut inner.failed_jobs);
+            if jobs.is_empty() {
+                return;
             }
-            inner.total += jobs.len();
-            inner.size += jobs.iter().map(|job| job.size).sum::<u64>();
-            inner.queue.extend(jobs);
+            for (id, job) in jobs {
+                if let Some(item) = inner.item(id) {
+                    item.state = State::Queued;
+                    item.sent = 0;
+                    item.reason = None;
+                }
+                inner.queue.push_back((id, job));
+            }
         }
         self.start();
     }
 
-    pub fn dismiss(&self) {
-        let mut inner = self.inner.lock().unwrap();
-        if !inner.running {
-            *inner = Inner::default();
+    /// Clear the finished rows from the list.
+    pub fn clear(&self) {
+        {
+            let mut inner = self.inner.lock().unwrap();
+            inner
+                .items
+                .retain(|item| matches!(item.state, State::Queued | State::Uploading));
+            inner.failed_jobs.clear();
         }
+        self.publish();
     }
 
     fn start(self: &Arc<Self>) {
-        {
+        let spawn = {
             let mut inner = self.inner.lock().unwrap();
-            if inner.running {
-                drop(inner);
-                self.publish();
-                return;
-            }
-            inner.running = true;
-        }
+            !std::mem::replace(&mut inner.running, true)
+        };
         self.publish();
-        let this = Arc::clone(self);
-        tauri::async_runtime::spawn(async move { this.run().await });
+        if spawn {
+            let this = Arc::clone(self);
+            tauri::async_runtime::spawn(async move { this.run().await });
+        }
     }
 
     fn publish(&self) {
-        let snapshot = self.snapshot();
-        (self.emit)(snapshot);
+        (self.emit)(self.snapshot());
     }
 
     async fn run(self: Arc<Self>) {
         loop {
-            let job = {
+            let (id, job) = {
                 let mut inner = self.inner.lock().unwrap();
                 match inner.queue.pop_front() {
-                    Some(job) => {
-                        inner.current = Some((job.name.clone(), 0));
-                        job
+                    Some((id, job)) => {
+                        if let Some(item) = inner.item(id) {
+                            item.state = State::Uploading;
+                        }
+                        (id, job)
                     }
                     None => {
                         inner.running = false;
-                        inner.current = None;
                         break;
                     }
                 }
             };
             self.publish();
-            let result = self.upload(&job).await;
+            let result = self.upload(id, &job).await;
             {
                 let mut inner = self.inner.lock().unwrap();
-                inner.current = None;
-                inner.sent_done += job.size;
                 match result {
-                    Ok(()) => inner.done += 1,
-                    Err(Failed::File(reason)) => inner.failed.push((job, reason)),
+                    Ok(()) => {
+                        if let Some(item) = inner.item(id) {
+                            item.state = State::Done;
+                            item.sent = item.size;
+                        }
+                    }
+                    Err(Failed::File(reason)) => fail(&mut inner, id, job, reason),
                     Err(Failed::Auth) => {
-                        // Signed out: everything left waits for the next sign-in, as failures.
+                        // Signed out: everything left waits for the next sign-in.
                         let reason = "Jelentkezz be újra".to_string();
-                        inner.failed.push((job, reason.clone()));
-                        let rest: Vec<Job> = inner.queue.drain(..).collect();
-                        for job in rest {
-                            inner.sent_done += job.size;
-                            inner.failed.push((job, reason.clone()));
+                        fail(&mut inner, id, job, reason.clone());
+                        let rest: Vec<(u64, Job)> = inner.queue.drain(..).collect();
+                        for (id, job) in rest {
+                            fail(&mut inner, id, job, reason.clone());
                         }
                     }
                 }
+                trim(&mut inner);
             }
             self.publish();
         }
         self.publish();
     }
 
-    fn progress(&self, sent: u64, last: &mut Instant) {
-        if let Some(current) = self.inner.lock().unwrap().current.as_mut() {
-            current.1 = sent;
+    fn progress(&self, id: u64, sent: u64, last: &mut Instant) {
+        if let Some(item) = self.inner.lock().unwrap().item(id) {
+            item.sent = sent;
         }
         if last.elapsed() >= PROGRESS_EVERY {
             *last = Instant::now();
@@ -213,7 +237,7 @@ impl Uploader {
         }
     }
 
-    async fn upload(&self, job: &Job) -> Result<(), Failed> {
+    async fn upload(&self, id: u64, job: &Job) -> Result<(), Failed> {
         if job.size == 0 {
             return Err(Failed::File("Üres fájl".into()));
         }
@@ -269,7 +293,7 @@ impl Uploader {
             })
             .await?;
             sent += length as u64;
-            self.progress(sent, &mut last);
+            self.progress(id, sent, &mut last);
         }
 
         let url = format!("{base}/{}/complete", upload.public_id);
@@ -368,36 +392,35 @@ async fn reason_of(response: reqwest::Response) -> String {
     .to_string()
 }
 
-fn snapshot_of(inner: &Inner) -> Snapshot {
-    let mut stack: Vec<String> = Vec::new();
-    if let Some((name, _)) = &inner.current {
-        stack.push(name.clone());
+fn fail(inner: &mut Inner, id: u64, job: Job, reason: String) {
+    if let Some(item) = inner.item(id) {
+        item.state = State::Failed;
+        item.reason = Some(reason);
     }
-    stack.extend(
-        inner
-            .queue
-            .iter()
-            .take(3 - stack.len())
-            .map(|job| job.name.clone()),
-    );
-    Snapshot {
-        busy: inner.running,
-        total: inner.total,
-        done: inner.done,
-        failed: inner.failed.len(),
-        current: inner.current.as_ref().map(|(name, _)| name.clone()),
-        stack,
-        sent: inner.sent_done + inner.current.as_ref().map(|(_, sent)| *sent).unwrap_or(0),
-        size: inner.size,
-        errors: inner
-            .failed
-            .iter()
-            .map(|(job, reason)| Failure {
-                name: job.name.clone(),
-                reason: reason.clone(),
-            })
-            .collect(),
+    inner.failed_jobs.push((id, job));
+}
+
+/// Keep the list short: the oldest finished rows go first.
+fn trim(inner: &mut Inner) {
+    let finished = inner
+        .items
+        .iter()
+        .filter(|item| matches!(item.state, State::Done | State::Failed))
+        .count();
+    let mut excess = finished.saturating_sub(KEEP_FINISHED);
+    if excess == 0 {
+        return;
     }
+    let mut dropped = Vec::new();
+    inner.items.retain(|item| {
+        if excess > 0 && matches!(item.state, State::Done | State::Failed) {
+            excess -= 1;
+            dropped.push(item.id);
+            return false;
+        }
+        true
+    });
+    inner.failed_jobs.retain(|(id, _)| !dropped.contains(id));
 }
 
 fn collect(path: &Path, jobs: &mut Vec<Job>, depth: usize) {

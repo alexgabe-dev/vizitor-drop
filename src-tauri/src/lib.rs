@@ -1,5 +1,5 @@
-//! vizitor drop: a small badge at the bottom of the screen. Drop files on it and they go up
-//! to the vizitor tárhely (Saját meghajtó, marked „Új”), to be sorted later in the web app.
+//! vizitor drop: a small window to drop files on. They go up to the vizitor tárhely
+//! (Saját meghajtó, marked „Új”), to be sorted later in the web app.
 
 mod auth;
 mod upload;
@@ -11,9 +11,9 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tauri::image::Image;
-use tauri::menu::{CheckMenuItem, Menu, MenuBuilder, MenuItem, PredefinedMenuItem, SubmenuBuilder};
-use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewWindow};
+use tauri::menu::{CheckMenuItem, Menu, MenuBuilder, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt as _};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -23,34 +23,14 @@ use upload::Uploader;
 
 const DEFAULT_API: &str = "https://api.tarhely.vizitor.hu";
 const DEFAULT_APP: &str = "https://tarhely.vizitor.hu";
-/// The badge window (logical px). Only the capsule inside it takes the pointer; see `track_pointer`.
-const WINDOW: (f64, f64) = (360.0, 110.0);
-/// Distance from the edge of the usable screen area (above the Dock / taskbar).
-const INSET: f64 = 4.0;
-
-#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "lowercase")]
-enum Place {
-    Left,
-    Center,
-    #[default]
-    Right,
-}
-
-impl Place {
-    fn name(self) -> &'static str {
-        match self {
-            Place::Left => "left",
-            Place::Center => "center",
-            Place::Right => "right",
-        }
-    }
-}
+/// Passed by the login item: start in the tray, without the window.
+const AUTOSTART_ARG: &str = "--autostart";
 
 #[derive(Serialize, Deserialize, Default)]
 struct Settings {
+    /// "Mindig felül".
     #[serde(default)]
-    place: Place,
+    pinned: bool,
     /// Another server, for testing (the VIZITOR_API environment variable wins).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     api: Option<String>,
@@ -59,7 +39,7 @@ struct Settings {
 struct Menus {
     menu: Menu<tauri::Wry>,
     account: MenuItem<tauri::Wry>,
-    places: Vec<(Place, CheckMenuItem<tauri::Wry>)>,
+    pinned: CheckMenuItem<tauri::Wry>,
     autostart: CheckMenuItem<tauri::Wry>,
 }
 
@@ -68,30 +48,25 @@ struct Shared {
     uploader: Arc<Uploader>,
     settings: Mutex<Settings>,
     settings_path: PathBuf,
-    /// The capsule's rectangle in the window (logical px): x, y, width, height.
-    hit: Mutex<(f64, f64, f64, f64)>,
     pending: AtomicBool,
+    /// Why the last sign-in failed, shown under the button.
+    login_error: Mutex<Option<String>>,
     app_url: Mutex<String>,
     /// Files handed over before signing in.
     waiting: Mutex<Vec<PathBuf>>,
     menus: Menus,
 }
 
-// ---- Commands for the badge ------------------------------------------------------------
+// ---- Commands for the window ------------------------------------------------------------
 
 #[tauri::command]
 fn ui_state(state: State<'_, Shared>) -> serde_json::Value {
     serde_json::json!({
-        "signedIn": state.auth.signed_in(),
-        "pending": state.pending.load(Ordering::SeqCst),
-        "position": state.settings.lock().unwrap().place.name(),
+        "auth": auth_state(&state),
         "snapshot": state.uploader.snapshot(),
+        "platform": std::env::consts::OS,
+        "pinned": state.settings.lock().unwrap().pinned,
     })
-}
-
-#[tauri::command]
-fn set_hit(state: State<'_, Shared>, x: f64, y: f64, w: f64, h: f64) {
-    *state.hit.lock().unwrap() = (x, y, w, h);
 }
 
 #[tauri::command]
@@ -114,6 +89,11 @@ fn login(app: AppHandle) {
 }
 
 #[tauri::command]
+fn logout(app: AppHandle) {
+    sign_out(&app);
+}
+
+#[tauri::command]
 fn open_web(app: AppHandle) {
     open_tarhely(&app);
 }
@@ -124,8 +104,24 @@ fn retry(state: State<'_, Shared>) {
 }
 
 #[tauri::command]
-fn dismiss(state: State<'_, Shared>) {
-    state.uploader.dismiss();
+fn clear(state: State<'_, Shared>) {
+    state.uploader.clear();
+}
+
+#[tauri::command]
+fn toggle_pin(app: AppHandle) {
+    let pinned = !app.state::<Shared>().settings.lock().unwrap().pinned;
+    set_pinned(&app, pinned);
+}
+
+#[tauri::command]
+fn minimize(window: WebviewWindow) {
+    let _ = window.minimize();
+}
+
+#[tauri::command]
+fn hide(window: WebviewWindow) {
+    let _ = window.hide();
 }
 
 #[tauri::command]
@@ -134,6 +130,14 @@ fn menu(window: WebviewWindow, state: State<'_, Shared>) {
 }
 
 // ---- Actions ---------------------------------------------------------------------------
+
+fn show_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
 
 fn pick_files(app: &AppHandle) {
     let shared = app.state::<Shared>();
@@ -175,19 +179,23 @@ fn open_tarhely(app: &AppHandle) {
     let _ = app.opener().open_url(url, None::<&str>);
 }
 
+fn auth_state(shared: &Shared) -> serde_json::Value {
+    serde_json::json!({
+        "signedIn": shared.auth.signed_in(),
+        "pending": shared.pending.load(Ordering::SeqCst),
+        "error": *shared.login_error.lock().unwrap(),
+    })
+}
+
 fn emit_auth(app: &AppHandle) {
     let shared = app.state::<Shared>();
     let signed_in = shared.auth.signed_in();
-    let pending = shared.pending.load(Ordering::SeqCst);
     let _ = shared.menus.account.set_text(if signed_in {
         "Kijelentkezés"
     } else {
         "Bejelentkezés…"
     });
-    let _ = app.emit(
-        "auth",
-        serde_json::json!({ "signedIn": signed_in, "pending": pending }),
-    );
+    let _ = app.emit("auth", auth_state(&shared));
 }
 
 fn start_login(app: &AppHandle) {
@@ -195,6 +203,7 @@ fn start_login(app: &AppHandle) {
     if shared.pending.swap(true, Ordering::SeqCst) {
         return;
     }
+    *shared.login_error.lock().unwrap() = None;
     emit_auth(app);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -207,7 +216,11 @@ fn start_login(app: &AppHandle) {
             })
             .await;
         shared.pending.store(false, Ordering::SeqCst);
+        if let Err(error) = &result {
+            *shared.login_error.lock().unwrap() = Some(error.to_string());
+        }
         emit_auth(&app);
+        show_window(&app);
         if result.is_ok() {
             fetch_info(&app).await;
             // Files that stopped because the sign-in ran out go up now, and those that waited for it.
@@ -215,6 +228,15 @@ fn start_login(app: &AppHandle) {
             let waiting = std::mem::take(&mut *shared.waiting.lock().unwrap());
             shared.uploader.add(waiting);
         }
+    });
+}
+
+fn sign_out(app: &AppHandle) {
+    let auth = Arc::clone(&app.state::<Shared>().auth);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        auth.logout().await;
+        emit_auth(&app);
     });
 }
 
@@ -251,132 +273,30 @@ async fn fetch_info(app: &AppHandle) {
     }
 }
 
-fn set_place(app: &AppHandle, place: Place) {
+fn save_settings(shared: &Shared) {
+    if let Ok(json) = serde_json::to_vec_pretty(&*shared.settings.lock().unwrap()) {
+        let _ = std::fs::write(&shared.settings_path, json);
+    }
+}
+
+fn set_pinned(app: &AppHandle, pinned: bool) {
     let shared = app.state::<Shared>();
-    {
-        let mut settings = shared.settings.lock().unwrap();
-        settings.place = place;
-        if let Ok(json) = serde_json::to_vec_pretty(&*settings) {
-            let _ = std::fs::write(&shared.settings_path, json);
-        }
+    shared.settings.lock().unwrap().pinned = pinned;
+    save_settings(&shared);
+    let _ = shared.menus.pinned.set_checked(pinned);
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_always_on_top(pinned);
     }
-    for (each, item) in &shared.menus.places {
-        let _ = item.set_checked(*each == place);
-    }
-    if let Some(window) = app.get_webview_window("badge") {
-        position(&window, place);
-    }
-    let _ = app.emit("position", place.name());
+    let _ = app.emit("pinned", pinned);
 }
 
-/// Bottom of the usable area of the primary screen: left, centre or right.
-fn position(window: &WebviewWindow, place: Place) {
-    let Ok(Some(monitor)) = window.primary_monitor() else {
-        return;
-    };
-    let scale = monitor.scale_factor();
-    let area = monitor.work_area();
-    let width = (WINDOW.0 * scale).round() as i32;
-    let height = (WINDOW.1 * scale).round() as i32;
-    let inset = (INSET * scale).round() as i32;
-    let x = match place {
-        Place::Left => area.position.x + inset,
-        Place::Center => area.position.x + (area.size.width as i32 - width) / 2,
-        Place::Right => area.position.x + area.size.width as i32 - width - inset,
-    };
-    let y = area.position.y + area.size.height as i32 - height - inset;
-    let target = PhysicalPosition::new(x, y);
-    if window.outer_position().ok() != Some(target) {
-        let _ = window.set_size(PhysicalSize::new(width as u32, height as u32));
-        let _ = window.set_position(target);
-    }
-}
+// ---- Menu (tray icon and right click) -----------------------------------------------------
 
-/// The window is wider than the capsule, so the transparent rest of it must not swallow clicks
-/// or drops meant for the desktop below. The pointer is watched instead: over the capsule the
-/// window takes events, elsewhere they pass through. This also works during a file drag.
-fn track_pointer(app: AppHandle) {
-    tauri::async_runtime::spawn(async move {
-        let Some(window) = app.get_webview_window("badge") else {
-            return;
-        };
-        let mut ignoring = true;
-        let _ = window.set_ignore_cursor_events(true);
-        let mut tick = 0u32;
-        loop {
-            tokio::time::sleep(Duration::from_millis(30)).await;
-            tick = tick.wrapping_add(1);
-            // Displays come and go, the Dock moves: keep the badge in its place.
-            if tick % 70 == 0 {
-                let place = app.state::<Shared>().settings.lock().unwrap().place;
-                position(&window, place);
-            }
-            let (Ok(cursor), Ok(origin), Ok(scale)) = (
-                app.cursor_position(),
-                window.outer_position(),
-                window.scale_factor(),
-            ) else {
-                continue;
-            };
-            let (x, y, w, h) = *app.state::<Shared>().hit.lock().unwrap();
-            let px = (cursor.x - origin.x as f64) / scale;
-            let py = (cursor.y - origin.y as f64) / scale;
-            let slack = 3.0;
-            let inside =
-                px >= x - slack && px <= x + w + slack && py >= y - slack && py <= y + h + slack;
-            if inside == ignoring {
-                ignoring = !inside;
-                let _ = window.set_ignore_cursor_events(ignoring);
-            }
-        }
-    });
-}
-
-// ---- Menu (tray icon and right click on the badge) -----------------------------------------
-
-fn build_menu(app: &AppHandle, place: Place) -> tauri::Result<Menus> {
+fn build_menu(app: &AppHandle, pinned: bool) -> tauri::Result<Menus> {
+    let show = MenuItem::with_id(app, "show", "Ablak megnyitása", true, None::<&str>)?;
     let open = MenuItem::with_id(app, "open", "Tárhely megnyitása", true, None::<&str>)?;
     let pick = MenuItem::with_id(app, "pick", "Fájlok kiválasztása…", true, None::<&str>)?;
-    let places = vec![
-        (
-            Place::Left,
-            CheckMenuItem::with_id(
-                app,
-                "place-left",
-                "Balra lent",
-                true,
-                place == Place::Left,
-                None::<&str>,
-            )?,
-        ),
-        (
-            Place::Center,
-            CheckMenuItem::with_id(
-                app,
-                "place-center",
-                "Középen lent",
-                true,
-                place == Place::Center,
-                None::<&str>,
-            )?,
-        ),
-        (
-            Place::Right,
-            CheckMenuItem::with_id(
-                app,
-                "place-right",
-                "Jobbra lent",
-                true,
-                place == Place::Right,
-                None::<&str>,
-            )?,
-        ),
-    ];
-    let mut where_ = SubmenuBuilder::new(app, "Helye");
-    for (_, item) in &places {
-        where_ = where_.item(item);
-    }
-    let where_ = where_.build()?;
+    let pinned = CheckMenuItem::with_id(app, "pinned", "Mindig felül", true, pinned, None::<&str>)?;
     let autostart_on = app.autolaunch().is_enabled().unwrap_or(false);
     let autostart = CheckMenuItem::with_id(
         app,
@@ -389,10 +309,11 @@ fn build_menu(app: &AppHandle, place: Place) -> tauri::Result<Menus> {
     let account = MenuItem::with_id(app, "account", "Bejelentkezés…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Kilépés", true, None::<&str>)?;
     let menu = MenuBuilder::new(app)
+        .item(&show)
         .item(&open)
         .item(&pick)
         .item(&PredefinedMenuItem::separator(app)?)
-        .item(&where_)
+        .item(&pinned)
         .item(&autostart)
         .item(&PredefinedMenuItem::separator(app)?)
         .item(&account)
@@ -401,18 +322,20 @@ fn build_menu(app: &AppHandle, place: Place) -> tauri::Result<Menus> {
     Ok(Menus {
         menu,
         account,
-        places,
+        pinned,
         autostart,
     })
 }
 
 fn on_menu(app: &AppHandle, id: &str) {
     match id {
+        "show" => show_window(app),
         "open" => open_tarhely(app),
         "pick" => pick_files(app),
-        "place-left" => set_place(app, Place::Left),
-        "place-center" => set_place(app, Place::Center),
-        "place-right" => set_place(app, Place::Right),
+        "pinned" => {
+            let pinned = !app.state::<Shared>().settings.lock().unwrap().pinned;
+            set_pinned(app, pinned);
+        }
         "autostart" => {
             let launcher = app.autolaunch();
             let on = launcher.is_enabled().unwrap_or(false);
@@ -428,14 +351,8 @@ fn on_menu(app: &AppHandle, id: &str) {
                 .set_checked(launcher.is_enabled().unwrap_or(!on));
         }
         "account" => {
-            let shared = app.state::<Shared>();
-            if shared.auth.signed_in() {
-                let auth = Arc::clone(&shared.auth);
-                let app = app.clone();
-                tauri::async_runtime::spawn(async move {
-                    auth.logout().await;
-                    emit_auth(&app);
-                });
+            if app.state::<Shared>().auth.signed_in() {
+                sign_out(app);
             } else {
                 start_login(app);
             }
@@ -447,30 +364,43 @@ fn on_menu(app: &AppHandle, id: &str) {
 
 // ---- Start ----------------------------------------------------------------------------------
 
+fn file_args<I: IntoIterator<Item = String>>(args: I, cwd: Option<&PathBuf>) -> Vec<PathBuf> {
+    args.into_iter()
+        .skip(1)
+        .filter(|arg| !arg.starts_with("--"))
+        .map(|arg| match cwd {
+            Some(cwd) => cwd.join(arg),
+            None => PathBuf::from(arg),
+        })
+        .collect()
+}
+
 pub fn run() {
-    tauri::Builder::default()
-        // A second launch hands its files (if any) to the running one.
+    let app = tauri::Builder::default()
+        // A second launch shows the window and hands its files (if any) to the running one.
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
-            let cwd = PathBuf::from(cwd);
-            upload_args(
-                app,
-                args.into_iter().skip(1).map(|arg| cwd.join(arg)).collect(),
-            );
+            show_window(app);
+            upload_args(app, file_args(args, Some(&PathBuf::from(cwd))));
         }))
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
-            None,
+            Some(vec![AUTOSTART_ARG]),
         ))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
-            ui_state, set_hit, upload, pick, login, open_web, retry, dismiss, menu
+            ui_state, upload, pick, login, logout, open_web, retry, clear, toggle_pin, minimize,
+            hide, menu
         ])
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
+        .on_window_event(|window, event| {
+            // Closing the window keeps the app in the tray; "Kilépés" quits.
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
         .setup(|app| {
-            #[cfg(target_os = "macos")]
-            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-
             let handle = app.handle().clone();
             let config_dir = app.path().app_config_dir()?;
             std::fs::create_dir_all(&config_dir)?;
@@ -502,8 +432,8 @@ pub fn run() {
                 }
             });
 
-            let place = settings.place;
-            let menus = build_menu(&handle, place)?;
+            let pinned = settings.pinned;
+            let menus = build_menu(&handle, pinned)?;
             let tray = TrayIconBuilder::with_id("tray");
             // macOS draws the glyph in the menu bar's own colour.
             #[cfg(target_os = "macos")]
@@ -512,7 +442,17 @@ pub fn run() {
             let tray = tray.icon(Image::from_bytes(TRAY_ICON)?);
             tray.tooltip("vizitor drop")
                 .menu(&menus.menu)
-                .show_menu_on_left_click(true)
+                .show_menu_on_left_click(false)
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        show_window(tray.app_handle());
+                    }
+                })
                 .build(app)?;
 
             app.manage(Shared {
@@ -520,29 +460,36 @@ pub fn run() {
                 uploader,
                 settings: Mutex::new(settings),
                 settings_path,
-                hit: Mutex::new((WINDOW.0 - 22.0 - 56.0, WINDOW.1 - 22.0 - 56.0, 56.0, 56.0)),
                 pending: AtomicBool::new(false),
+                login_error: Mutex::new(None),
                 app_url: Mutex::new(DEFAULT_APP.to_string()),
                 waiting: Mutex::new(Vec::new()),
                 menus,
             });
             emit_auth(&handle);
 
-            let window = app.get_webview_window("badge").expect("badge window");
-            position(&window, place);
-            window.show()?;
-            track_pointer(handle.clone());
+            let window = app.get_webview_window("main").expect("main window");
+            let _ = window.set_always_on_top(pinned);
+            if !std::env::args().any(|arg| arg == AUTOSTART_ARG) {
+                window.show()?;
+                let _ = window.set_focus();
+            }
 
             let info = handle.clone();
             tauri::async_runtime::spawn(async move { fetch_info(&info).await });
-            upload_args(
-                &handle,
-                std::env::args().skip(1).map(PathBuf::from).collect(),
-            );
+            upload_args(&handle, file_args(std::env::args(), None));
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("vizitor drop");
+
+    app.run(|_app, _event| {
+        // Clicking the Dock icon brings the window back.
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Reopen { .. } = _event {
+            show_window(_app);
+        }
+    });
 }
 
 #[cfg(target_os = "macos")]

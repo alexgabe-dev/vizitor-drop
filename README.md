@@ -1,13 +1,14 @@
 # vizitor drop
 
-Kis asztali kapszula a képernyő alján. Ráhúzod a fájlokat, és felmennek a
+Kis asztali ablak. Ráhúzod a fájlokat, és felmennek a
 [vizitor tárhely](https://tarhely.vizitor.hu) Saját meghajtójára, „Új” jelöléssel.
 A rendszerezés a webes felületen történik.
 
 - **Ráhúzás:** fájlok és mappák (a mappák tartalma kerül fel, a rejtett fájlok nélkül).
-- **Kattintás:** fájlválasztó. Feltöltés után a kattintás megnyitja a tárhelyet.
-- **Jobb klikk vagy menüsor-ikon:** tárhely megnyitása, a kapszula helye (bal, közép, jobb),
-  indítás bejelentkezéskor, ki- és bejelentkezés.
+- **Kattintás a mezőre:** fájlválasztó.
+- **Lista:** állapot és haladás fájlonként; a hibásak az „Újra” gombbal újraküldhetők.
+- **Gombostű:** mindig felül marad. A bezárás csak elrejti, a tálcaikonról visszahozható.
+- **⋯ menü vagy tálcaikon:** tárhely megnyitása, indítás bejelentkezéskor, ki- és bejelentkezés, kilépés.
 - **Parancssorból:** `vizitor-drop fájl1 fájl2…`. Ha már fut, a futó példány tölti fel.
 
 ## Telepítés
@@ -55,7 +56,8 @@ GitHubon az **Actions → build → Run workflow** mindkettőt elkészíti (let�
 ## Kiadás és WinGet
 
 1. Emeld a verziót a `src-tauri/tauri.conf.json` és a `src-tauri/Cargo.toml` fájlban (pl. `1.0.1`).
-2. Címke: `git tag v1.0.1 && git push origin v1.0.1`.
+2. GitHubon **Releases → Draft a new release**, új címke `v1.0.1`, majd Publish
+   (vagy `git tag v1.0.1 && git push origin v1.0.1`).
 3. A workflow megépíti a telepítőket, GitHub Release-t készít belőlük, majd a `winget/`
    mappa sablonjaiból kitölti a WinGet-manifesteket (verzió, letöltési cím, SHA-256), és
    pull requestet nyit a `microsoft/winget-pkgs` repóba.
@@ -65,8 +67,9 @@ klasszikus personal access token `public_repo` joggal. Ennek a fióknak a nevén
 `winget-pkgs` fork és a pull request. Token nélkül a manifestek a futás `winget-manifests`
 fájljai között vannak, és kézzel is beküldhetők. A Microsoft ellenőrzése után (általában
 1–3 nap) jelenik meg a `winget install vizitor.drop` alatt.
-A csomag nincs aláírva: macOS-en első alkalommal jobb klikk → Megnyitás, Windowson
-„További információ” → „Futtatás mindenképp”.
+A csomag nincs kódaláírással ellátva, ezért Windowson a SmartScreen figyelmeztet
+(„További információ” → „Futtatás mindenképp”), macOS-en első alkalommal jobb klikk → Megnyitás.
+Aláírással (pl. Azure Trusted Signing) ez megszűnik.
 
 ## Felépítés
 
@@ -75,7 +78,4 @@ A csomag nincs aláírva: macOS-en első alkalommal jobb klikk → Megnyitás, W
 | `src-tauri/src/lib.rs` | Ablak, menü, tálcaikon, parancsok a felülethez |
 | `src-tauri/src/auth.rs` | OAuth (PKCE, loopback), tokenfrissítés, tárolás |
 | `src-tauri/src/upload.rs` | Feltöltési sor: darabolás, SHA-256, újrapróbálás |
-| `ui/` | A kapszula és az animációk |
-
-Az ablak szélesebb a kapszulánál. Az átlátszó részén a kattintás és a ráhúzás átmegy
-az alatta lévő asztalra: az app az egérmutatót figyeli, és csak a kapszula felett veszi át.
+| `ui/` | Az ablak felülete és az animációk |
