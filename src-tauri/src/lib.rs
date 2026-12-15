@@ -1,4 +1,4 @@
-//! vizitor feltöltő: a small badge at the bottom of the screen. Drop files on it and they go up
+//! vizitor drop: a small badge at the bottom of the screen. Drop files on it and they go up
 //! to the vizitor tárhely (Saját meghajtó, marked „Új”), to be sorted later in the web app.
 
 mod auth;
@@ -486,7 +486,7 @@ pub fn run() {
             let api = api.trim_end_matches('/').to_string();
 
             let http = reqwest::Client::builder()
-                .user_agent(concat!("vizitor-feltolto/", env!("CARGO_PKG_VERSION")))
+                .user_agent(concat!("vizitor-drop/", env!("CARGO_PKG_VERSION")))
                 .connect_timeout(Duration::from_secs(15))
                 .timeout(Duration::from_secs(180))
                 .build()?;
@@ -510,7 +510,7 @@ pub fn run() {
             let tray = tray.icon_templated(Image::from_bytes(TRAY_ICON)?);
             #[cfg(not(target_os = "macos"))]
             let tray = tray.icon(Image::from_bytes(TRAY_ICON)?);
-            tray.tooltip("vizitor feltöltő")
+            tray.tooltip("vizitor drop")
                 .menu(&menus.menu)
                 .show_menu_on_left_click(true)
                 .build(app)?;
@@ -542,7 +542,7 @@ pub fn run() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("vizitor feltöltő");
+        .expect("vizitor drop");
 }
 
 #[cfg(target_os = "macos")]

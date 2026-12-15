@@ -1,4 +1,4 @@
-# vizitor feltöltő
+# vizitor drop
 
 Kis asztali kapszula a képernyő alján. Ráhúzod a fájlokat, és felmennek a
 [vizitor tárhely](https://tarhely.vizitor.hu) Saját meghajtójára, „Új” jelöléssel.
@@ -8,7 +8,7 @@ A rendszerezés a webes felületen történik.
 - **Kattintás:** fájlválasztó. Feltöltés után a kattintás megnyitja a tárhelyet.
 - **Jobb klikk vagy menüsor-ikon:** tárhely megnyitása, a kapszula helye (bal, közép, jobb),
   indítás bejelentkezéskor, ki- és bejelentkezés.
-- **Parancssorból:** `vizitor-feltolto fájl1 fájl2…`. Ha már fut, a futó példány tölti fel.
+- **Parancssorból:** `vizitor-drop fájl1 fájl2…`. Ha már fut, a futó példány tölti fel.
 
 ## Bejelentkezés
 
