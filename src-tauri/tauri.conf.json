@@ -38,7 +38,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["app", "dmg", "nsis"],
+    "targets": "all",
     "category": "Utility",
     "shortDescription": "Fájlok feltöltése a vizitor tárhelyre",
     "copyright": "Gábor Sándor egyéni vállalkozó",
