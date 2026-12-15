@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
+PackageIdentifier: vizitor.drop
+PackageVersion: {{VERSION}}
+InstallerType: nullsoft
+Scope: user
+InstallModes:
+  - interactive
+  - silent
+  - silentWithProgress
+UpgradeBehavior: install
+Installers:
+  - Architecture: x64
+    InstallerUrl: {{URL}}
+    InstallerSha256: {{SHA256}}
+ManifestType: installer
+ManifestVersion: 1.9.0

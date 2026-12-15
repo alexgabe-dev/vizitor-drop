@@ -10,6 +10,17 @@ A rendszerezés a webes felületen történik.
   indítás bejelentkezéskor, ki- és bejelentkezés.
 - **Parancssorból:** `vizitor-drop fájl1 fájl2…`. Ha már fut, a futó példány tölti fel.
 
+## Telepítés
+
+Windowson:
+
+```powershell
+winget install vizitor.drop
+```
+
+macOS-en és Windowson a telepítő a [Releases](https://github.com/alexgabe-dev/vizitor-drop/releases)
+oldalról is letölthető.
+
 ## Bejelentkezés
 
 Első indításkor a böngészőben jóvá kell hagyni a tulajdonosi jelszóval (és ha be van
@@ -39,7 +50,21 @@ cargo tauri build                                   # Windows: .exe telepítő
 cargo tauri build --target universal-apple-darwin   # macOS: .dmg (Apple Silicon + Intel)
 ```
 
-GitHubon az **Actions → build → Run workflow** mindkettőt elkészíti, `v*` címkénél magától is.
+GitHubon az **Actions → build → Run workflow** mindkettőt elkészíti (letölthető fájlként a futás oldalán).
+
+## Kiadás és WinGet
+
+1. Emeld a verziót a `src-tauri/tauri.conf.json` és a `src-tauri/Cargo.toml` fájlban (pl. `1.0.1`).
+2. Címke: `git tag v1.0.1 && git push origin v1.0.1`.
+3. A workflow megépíti a telepítőket, GitHub Release-t készít belőlük, majd a `winget/`
+   mappa sablonjaiból kitölti a WinGet-manifesteket (verzió, letöltési cím, SHA-256), és
+   pull requestet nyit a `microsoft/winget-pkgs` repóba.
+
+A beküldéshez egy `WINGET_TOKEN` titok kell a repó Settings → Secrets → Actions oldalán:
+klasszikus personal access token `public_repo` joggal. Ennek a fióknak a nevén készül a
+`winget-pkgs` fork és a pull request. Token nélkül a manifestek a futás `winget-manifests`
+fájljai között vannak, és kézzel is beküldhetők. A Microsoft ellenőrzése után (általában
+1–3 nap) jelenik meg a `winget install vizitor.drop` alatt.
 A csomag nincs aláírva: macOS-en első alkalommal jobb klikk → Megnyitás, Windowson
 „További információ” → „Futtatás mindenképp”.
 
