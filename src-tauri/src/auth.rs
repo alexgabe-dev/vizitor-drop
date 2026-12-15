@@ -17,7 +17,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::sync::Mutex;
 
-const CLIENT_NAME: &str = "vizitor feltöltő";
+const CLIENT_NAME: &str = "vizitor drop";
 const SCOPE: &str = "files:upload";
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
@@ -342,12 +342,12 @@ async fn respond(socket: &mut tokio::net::TcpStream, status: u16, message: &str)
     };
     let mark = if message.is_empty() { "<i></i>" } else { "" };
     let html = format!(
-        r#"<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>vizitor feltöltő</title><style>
+        r#"<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>vizitor drop</title><style>
 html{{color-scheme:dark}}body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#0c0e11;color:#f1f1ec;font:16px/1.5 -apple-system,'Segoe UI',sans-serif}}
 main{{text-align:center;padding:24px}}p{{margin:0}}.b{{font:500 11px/1.5 ui-monospace,Menlo,monospace;letter-spacing:.15em;text-transform:uppercase;color:#92969b}}
 h1{{margin:14px 0 6px;font-weight:400;font-size:34px;letter-spacing:-.05em}}.m{{color:#92969b;font-size:15px}}
 i{{display:block;width:44px;height:44px;margin:0 auto 18px;border-radius:50%;background:#ff5c35;box-shadow:0 8px 30px #ff5c3540;animation:p .6s cubic-bezier(.3,1.7,.5,1)}}
-@keyframes p{{from{{transform:scale(.3);opacity:0}}}}</style></head><body><main>{mark}<p class="b">vizitor feltöltő</p><h1>{title}</h1><p class="m">{body}</p></main></body></html>"#
+@keyframes p{{from{{transform:scale(.3);opacity:0}}}}</style></head><body><main>{mark}<p class="b">vizitor drop</p><h1>{title}</h1><p class="m">{body}</p></main></body></html>"#
     );
     let reason = if status == 200 { "OK" } else { "Bad Request" };
     let head = format!(
@@ -366,7 +366,7 @@ mod store {
 
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     fn entry() -> Option<keyring::Entry> {
-        keyring::Entry::new("hu.vizitor.feltolto", "session").ok()
+        keyring::Entry::new("hu.vizitor.drop", "session").ok()
     }
 
     #[cfg(any(target_os = "macos", target_os = "windows"))]

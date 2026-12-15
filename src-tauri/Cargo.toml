@@ -1,5 +1,5 @@
 [package]
-name = "vizitor-feltolto"
+name = "vizitor-drop"
 version = "1.0.0"
 description = "vizitor tárhely asztali feltöltő"
 edition = "2021"
@@ -7,7 +7,7 @@ rust-version = "1.80"
 publish = false
 
 [lib]
-name = "vizitor_feltolto_lib"
+name = "vizitor_drop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
