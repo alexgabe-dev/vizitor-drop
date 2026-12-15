@@ -116,7 +116,12 @@ fn toggle_pin(app: AppHandle) {
 
 #[tauri::command]
 fn minimize(window: WebviewWindow) {
+    // Without a taskbar button a minimised window has nowhere to go on
+    // Windows: it hides instead and comes back from the tray icon.
+    #[cfg(target_os = "macos")]
     let _ = window.minimize();
+    #[cfg(not(target_os = "macos"))]
+    let _ = window.hide();
 }
 
 #[tauri::command]

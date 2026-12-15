@@ -7,7 +7,8 @@ A rendszerezés a webes felületen történik.
 - **Ráhúzás:** fájlok és mappák (a mappák tartalma kerül fel, a rejtett fájlok nélkül).
 - **Kattintás a mezőre:** fájlválasztó.
 - **Lista:** állapot és haladás fájlonként; a hibásak az „Újra” gombbal újraküldhetők.
-- **Gombostű:** mindig felül marad. A bezárás csak elrejti, a tálcaikonról visszahozható.
+- **Tálcaikon:** Windowson nincs gombja a tálcán, a rejtett ikonok (^) között érhető el. A kis méret és a bezárás is csak elrejti, onnan egy kattintással visszajön.
+- **Gombostű:** mindig felül marad.
 - **⋯ menü vagy tálcaikon:** tárhely megnyitása, indítás bejelentkezéskor, ki- és bejelentkezés, kilépés.
 - **Parancssorból:** `vizitor-drop fájl1 fájl2…`. Ha már fut, a futó példány tölti fel.
 
